@@ -18,6 +18,26 @@ from sqlalchemy.orm import Session
 
 from . import models, schemas, security
 from .database import Base, SessionLocal, engine, get_db
+from .throttle import FailureThrottle
+
+# 5 failed logins per email per 15 min, 30 per client IP per 15 min. The IP
+# limit is deliberately looser so one shared office/NAT address isn't locked
+# out by a few typos. Failed MFA codes count toward the same email budget, so
+# the 6-digit code can't be ground through at full speed.
+LOCKOUT_WINDOW_SECONDS = 15 * 60
+login_by_email = FailureThrottle(max_failures=5, window_seconds=LOCKOUT_WINDOW_SECONDS)
+login_by_ip = FailureThrottle(max_failures=30, window_seconds=LOCKOUT_WINDOW_SECONDS)
+mfa_enrol_by_user = FailureThrottle(max_failures=5, window_seconds=LOCKOUT_WINDOW_SECONDS)
+
+
+def enforce_throttle(*checks: tuple[FailureThrottle, str]) -> None:
+    wait = max(throttle.retry_after(key) for throttle, key in checks)
+    if wait:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many failed attempts. Try again later.",
+            headers={"Retry-After": str(wait)},
+        )
 
 Base.metadata.create_all(bind=engine)
 
@@ -98,13 +118,29 @@ def signup(payload: schemas.OrgSignupRequest, request: Request, db: Session = De
 
 @app.post("/auth/login", response_model=schemas.TokenResponse)
 def login(payload: schemas.LoginRequest, request: Request, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter_by(email=payload.email).first()
     ip = request.client.host
+    email_key = payload.email.lower()
 
-    if not user or not security.verify_password(payload.password, user.password_hash):
+    # Checked before touching the DB or bcrypt, and before the password is
+    # looked at, so a locked key stays locked even if the next guess is right.
+    enforce_throttle((login_by_email, email_key), (login_by_ip, ip))
+
+    user = db.query(models.User).filter_by(email=payload.email).first()
+
+    def register_failure(event: str) -> None:
+        count = login_by_email.record_failure(email_key)
+        login_by_ip.record_failure(ip)
         if user:
             log_event(db, org_id=user.org_id, user_id=user.id, actor_email=payload.email,
-                      event="login_failed_password", ip=ip)
+                      event=event, ip=ip)
+            if count == login_by_email.max_failures:
+                log_event(db, org_id=user.org_id, user_id=user.id, actor_email=payload.email,
+                          event="login_locked",
+                          detail=f"{count} failures; locked {LOCKOUT_WINDOW_SECONDS // 60} min",
+                          ip=ip)
+
+    if not user or not security.verify_password(payload.password, user.password_hash):
+        register_failure("login_failed_password")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
 
     if not user.is_active:
@@ -117,10 +153,10 @@ def login(payload: schemas.LoginRequest, request: Request, db: Session = Depends
         if not payload.mfa_code:
             return schemas.TokenResponse(access_token="", mfa_required=True)
         if not user.mfa_secret or not pyotp.TOTP(user.mfa_secret).verify(payload.mfa_code, valid_window=1):
-            log_event(db, org_id=user.org_id, user_id=user.id, actor_email=user.email,
-                      event="login_failed_mfa", ip=ip)
+            register_failure("login_failed_mfa")
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid MFA code")
 
+    login_by_email.reset(email_key)
     log_event(db, org_id=user.org_id, user_id=user.id, actor_email=user.email,
               event="login_success", ip=ip)
 
@@ -142,8 +178,11 @@ def mfa_enroll(user: models.User = Depends(get_current_user), db: Session = Depe
 @app.post("/auth/mfa/verify")
 def mfa_verify(payload: schemas.MfaVerifyRequest, user: models.User = Depends(get_current_user),
                 db: Session = Depends(get_db)):
+    enforce_throttle((mfa_enrol_by_user, user.id))
     if not user.mfa_secret or not pyotp.TOTP(user.mfa_secret).verify(payload.code, valid_window=1):
+        mfa_enrol_by_user.record_failure(user.id)
         raise HTTPException(400, "Invalid code")
+    mfa_enrol_by_user.reset(user.id)
     user.mfa_enabled = True
     db.commit()
     log_event(db, org_id=user.org_id, user_id=user.id, actor_email=user.email, event="mfa_enabled")

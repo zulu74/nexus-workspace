@@ -60,6 +60,7 @@ way in production.
 ## Running it locally
 
 ```bash
+export NEXUS_JWT_SECRET=$(openssl rand -hex 32)   # required, no default
 docker compose up --build
 ```
 

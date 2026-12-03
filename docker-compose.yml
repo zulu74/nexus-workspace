@@ -1,10 +1,11 @@
 # All five services, wired for real SSO: identity-service is the only
 # one that ever sees a password; everything else validates the JWT it
-# issues. Swap NEXUS_JWT_SECRET for a real secret (and HS256 for
-# RS256 + JWKS) before this goes anywhere near production — see README.
+# issues. NEXUS_JWT_SECRET has no default and must be at least 32 characters
+# (export NEXUS_JWT_SECRET=$(openssl rand -hex 32)); swap HS256 for RS256 +
+# JWKS before this goes anywhere near production — see README.
 
 x-jwt-secret: &jwt-secret
-  NEXUS_JWT_SECRET: ${NEXUS_JWT_SECRET:-dev-secret-change-me}
+  NEXUS_JWT_SECRET: ${NEXUS_JWT_SECRET:?set NEXUS_JWT_SECRET first, e.g. export NEXUS_JWT_SECRET=$(openssl rand -hex 32)}
 
 services:
   identity-service:
