@@ -1,11 +1,20 @@
 # Nexus Workspace
 
+[![CI](https://github.com/zulu74/nexus-workspace/actions/workflows/ci.yml/badge.svg)](https://github.com/zulu74/nexus-workspace/actions/workflows/ci.yml)
+![License](https://img.shields.io/badge/license-MIT-blue)
+
+
 A small, working "unified workspace" suite — identity/SSO, an admin
 console, chat, docs, and internal mail — built to prove out a real
 microservices SSO architecture end to end, not to replace Microsoft
 365 or Google Workspace. Every service here is fully functional,
-tested, and screenshot-able; the scope is deliberately an MVP, not a
-rewrite of a product built by thousands of engineers.
+tested; the scope is deliberately an MVP, not a rewrite of a product
+built by thousands of engineers.
+
+Built by James Zulu ([SentinelIT NextGen](https://sentinelitnextgen.co.za)).
+More security projects: [secure-ingest-vault](https://github.com/zulu74/secure-ingest-vault),
+[breach-replay-aws](https://github.com/zulu74/breach-replay-aws),
+[secure-cloud-landing-zone](https://github.com/zulu74/secure-cloud-landing-zone).
 
 **The differentiator is identity.** Most "build your own Office 365"
 demos skip auth and hardcode a user. This one makes identity the
@@ -57,6 +66,23 @@ ships the demo and calls it done; a senior one writes down exactly
 where the corners were cut and why, so nobody discovers it the hard
 way in production.
 
+## What is tested, exactly
+
+| Service | Tests | What they prove |
+|---|---|---|
+| identity-service | 15 | JWT secret handling, login throttling, MFA, RBAC, audit log |
+| chat-service | 11 | token checks (missing, forged, expired), org isolation of channels and messages, WebSocket delivery and persistence, WebSocket rejection (bad token, other org's channel) |
+| docs-service | 9 | token checks, every save is a new version and old ones survive, other orgs cannot read, write or list versions |
+| mail-service | 9 | token checks, inbox/sent/read behaviour, only the recipient can mark read, no cross-org visibility |
+| whole stack | CI smoke test | `docker compose up`, then signup and one call to each service |
+
+Not covered: browser-level UI tests, load tests, and the admin console's front-end logic.
+Mail does not check that a recipient exists; it only guarantees that mail is invisible
+outside the sender's organisation.
+
+Run one service's tests from inside its folder (each has its own `app` package):
+`cd chat-service && pip install -r requirements-dev.txt && pytest tests`.
+
 ## Running it locally
 
 ```bash
@@ -98,11 +124,12 @@ no single cross-app session yet).
 > single identity provider issuing JWTs that every downstream service
 > independently verifies — implementing org-scoped multi-tenancy, RBAC,
 > TOTP-based MFA, and a full security audit trail. Each service is
-> independently containerized and tested end-to-end (REST, WebSocket,
-> and browser-level UI testing).
+> independently containerized and covered by automated tests (REST and
+> WebSocket), with a CI smoke test that brings up the whole stack.
 
 ## Next steps
 
+- Browser-level UI tests and screenshots of each app.
 - Swap the shared-secret JWT for RS256 + a JWKS endpoint.
 - Add a lightweight API gateway / BFF so the five apps share one login
   session instead of five separate ones.
