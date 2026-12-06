@@ -1,9 +1,12 @@
 """
 Nexus Workspace — Mail service.
 
-Intra-organization mail: compose, inbox, sent, mark-as-read. Recipient
-must belong to the same org_id as the sender — scoped exactly like
-chat and docs, via the same JWT SSO pattern. Real cross-domain SMTP
+Intra-organization mail: compose, inbox, sent, mark-as-read. Every
+message is stored under the sender's org_id and every read is filtered
+by org_id and address, so mail is invisible outside the sender's
+organization — scoped exactly like chat and docs, via the same JWT SSO
+pattern. The service has no user directory, so it does not check that
+the recipient address exists. Real cross-domain SMTP
 delivery (MX records, SPF/DKIM/DMARC) is a different, much larger
 problem than this demo takes on — see README.
 """
