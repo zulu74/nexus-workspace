@@ -55,7 +55,7 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -r mail-service/requirements.txt -r chat-service/requirements-dev.txt
-      - name: Run each service's tests (separate runs: every service has its own `app` package)
+      - name: "Run each service's tests (separate runs, because every service has its own app package)"
         run: |
           for svc in chat-service docs-service mail-service; do
             echo "== $svc"
