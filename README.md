@@ -11,7 +11,7 @@ microservices SSO architecture end to end, not to replace Microsoft
 tested; the scope is deliberately an MVP, not a rewrite of a product
 built by thousands of engineers.
 
-Built by James Zulu ([SentinelIT NextGen](https://sentinelitnextgen.co.za)).
+Built by James Zulu (SentinelIT NextGen).
 More security projects: [secure-ingest-vault](https://github.com/zulu74/secure-ingest-vault),
 [breach-replay-aws](https://github.com/zulu74/breach-replay-aws),
 [secure-cloud-landing-zone](https://github.com/zulu74/secure-cloud-landing-zone).
